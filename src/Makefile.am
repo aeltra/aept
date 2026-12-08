@@ -68,6 +68,7 @@ libaept_la_LIBADD = $(SOLV_LIBS) $(ARCHIVE_LIBS) $(OPENSSL_LIBS)
 # the version they can link against, and several bumps between two
 # releases would only record the order the work happened in.
 #
+# 1:4:0  aept_configure()
 # 1:0:0  Two changed interfaces, so the major moves and the binary
 #        package becomes libaept1:
 #
@@ -94,7 +95,7 @@ libaept_la_LIBADD = $(SOLV_LIBS) $(ARCHIVE_LIBS) $(OPENSSL_LIBS)
 # 0:3:0  aept_set_cache_dir()
 # 0:2:0  aept_triggers(), AEPT_ERR_TRIGGER
 # 0:1:0  aept_set_network_timeout(), aept_last_error()
-libaept_la_LDFLAGS = -version-number 1:3:0 $(COVERAGE_LDFLAGS)
+libaept_la_LDFLAGS = -version-number 1:4:0 $(COVERAGE_LDFLAGS)
 
 aept_SOURCES = \
     main.c \

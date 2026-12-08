@@ -88,6 +88,14 @@ with Aept() as a:
 
     a.triggers()  # nothing pending: a quiet no-op
 
+    a.configure(["pyfix"])  # no postinst: runs nothing, succeeds
+    try:
+        a.configure(["absent"])
+    except AeptError:
+        pass
+    else:
+        raise SystemExit("configuring a package that is not installed did not raise")
+
     # Removing what is not installed resolves to an empty transaction:
     # a no-op, not an error -- pinned as observed.
     a.remove(["nonexistent-package"])

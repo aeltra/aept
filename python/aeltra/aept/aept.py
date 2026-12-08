@@ -410,6 +410,14 @@ class Aept:
         trigger is the operation, so a script failing again raises."""
         self._call(lib.aept_triggers(self._ctx), "aept_triggers() failed")
 
+    def configure(self, names: List[str]):
+        """Run the postinst of installed packages again, without their
+        package files.  An unpacked package is recorded installed when
+        its postinst succeeds; any failure raises."""
+        c_names, ka, count = str_list_to_c(names)
+        self._call(lib.aept_configure(self._ctx, c_names, count),
+                   "aept_configure() failed")
+
     def pin(self, specs: List[str]):
         c_specs, ka, count = str_list_to_c(specs)
         self._call(lib.aept_pin(self._ctx, c_specs, count),

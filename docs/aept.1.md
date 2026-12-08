@@ -354,6 +354,28 @@ of the next transaction; this command runs the pending scripts on their
 own. Exits **0** when every pending script ran clean or none was
 pending, **1** when any failed again.
 
+## configure \[options\] \<packages...\>
+
+Run the *postinst* of installed packages again, as **configure**
+\<installed-version\> — what **install --reinstall** passes — without
+needing their package files. No other script runs and no file is
+unpacked, so no trigger fires. Packages are taken in the order given and
+by their own names, not by names they provide.
+
+A package left *unpacked* by a failed *postinst* is recorded as
+*installed* when the script succeeds now, or as *triggers-pending* if a
+trigger it owes is still on record. One that is still installed beside a
+package it conflicts with — a superseded package whose removal failed —
+is refused, as the install that left it did. A failed *postinst* leaves
+the recorded state as it was.
+
+Exits **0** when every *postinst* ran clean, **1** otherwise.
+
+**--keep-going**
+
+> Continue with the next package after one fails. The exit status is
+> still **1**.
+
 ## owns \[options\] \<path\>
 
 Find which installed package owns a file. Searches the *.list* files in
@@ -611,6 +633,11 @@ being performed:
 **postinst** configure \<old-version\>
 
 > Upgrade from *old-version*.
+
+**postinst** configure \<installed-version\>
+
+> The installed version configured again, by **install --reinstall** or
+> **configure**.
 
 **prerm** remove  
 **postrm** remove

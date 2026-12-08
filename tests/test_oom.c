@@ -494,6 +494,10 @@ static int call_triggers(aept_ctx_t *c)
 {
     return aept_triggers(c);
 }
+static int call_configure(aept_ctx_t *c)
+{
+    return aept_configure(c, one_name, 1);
+}
 static int call_mark_manual_all(aept_ctx_t *c)
 {
     return aept_mark_manual_all(c);
@@ -627,6 +631,7 @@ static const struct {
     {"aept_owns",             call_owns,             1},
     {"aept_clean",            call_clean,            1},
     {"aept_triggers",         call_triggers,         1},
+    {"aept_configure",        call_configure,        1},
     {"aept_autoremove",       call_autoremove,       1},
     {"aept_upgrade",          call_upgrade,          1},
     {"aept_update",           call_update,           1},

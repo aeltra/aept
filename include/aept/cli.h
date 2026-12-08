@@ -65,6 +65,7 @@ int cmd_autoremove(int argc, char *argv[]);
 int cmd_upgrade(int argc, char *argv[]);
 int cmd_clean(int argc, char *argv[]);
 int cmd_triggers(int argc, char *argv[]);
+int cmd_configure(int argc, char *argv[]);
 int cmd_list(int argc, char *argv[]);
 int cmd_show(int argc, char *argv[]);
 int cmd_files(int argc, char *argv[]);

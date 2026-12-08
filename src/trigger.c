@@ -186,6 +186,15 @@ static char *pending_path(struct aept_ctx *ctx, const char *pkg)
     return p;
 }
 
+int aept_trigger_is_pending(struct aept_ctx *ctx, const char *pkg)
+{
+    char *path = pending_path(ctx, pkg);
+    int r = aept_file_exists(path);
+
+    free(path);
+    return r;
+}
+
 /* Append dir to the matched array unless it is already there.  Takes
  * ownership of dir either way. */
 static void matched_add(const char ***matched, int *n, int *alloc, char *dir)

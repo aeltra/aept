@@ -188,6 +188,7 @@ static void usage_main(FILE *out)
             "  unpin <pkgs...>     Remove version pins\n"
             "  clean               Remove cached package files\n"
             "  triggers            Retry trigger scripts that failed earlier\n"
+            "  configure <pkgs...> Run the postinst of installed packages again\n"
             "  files <pkg>         List files of an installed package\n"
             "  owns <path>         Find which package owns a file\n"
             "  verify [pkgs...]    Check installed files against their records\n"
@@ -294,6 +295,8 @@ int main(int argc, char *argv[])
         rc = cmd_clean(sub_argc, sub_argv);
     else if (strcmp(command, "triggers") == 0)
         rc = cmd_triggers(sub_argc, sub_argv);
+    else if (strcmp(command, "configure") == 0)
+        rc = cmd_configure(sub_argc, sub_argv);
     else if (strcmp(command, "list") == 0)
         rc = cmd_list(sub_argc, sub_argv);
     else if (strcmp(command, "show") == 0)

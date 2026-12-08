@@ -539,6 +539,22 @@ mta2 postinst abort-remove'
 $(cat "$log")"
 note "supersede, old prerm fails: the new package is left unpacked"
 
+# Nor does aept configure do it later: mta3 is still beside mta2, and
+# is refused by name, with no script run and the state kept.
+: > "$log"
+out=$(aept_run "$root" configure mta3 2>&1)
+rc=$?
+[ "$rc" -ne 0 ] || fail "configuring a package beside one it conflicts with exited 0:
+$out"
+printf '%s\n' "$out" | grep -q "'mta3' conflicts with the installed 'mta2'" \
+    || fail "the refusal does not name both packages:
+$out"
+[ -s "$log" ] && fail "a refused configure ran a script:
+$(cat "$log")"
+grep -q 'Status: install ok unpacked' "$root/var/lib/aept/info/mta3.control" \
+    || fail "a refused configure changed the state of mta3"
+note "configure refuses an unpacked package beside one it conflicts with"
+
 # One package superseding two: both go between its unpack and its
 # configure, and both file sets are taken over.  First the root has to
 # be unstuck: mta2's prerm always fails, so it goes the way svc did --

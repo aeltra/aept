@@ -49,6 +49,7 @@ func:aept_autoremove: AEPT_EXPORT int aept_autoremove(aept_ctx_t *ctx);
 func:aept_cancel: AEPT_EXPORT void aept_cancel(aept_ctx_t *ctx);
 func:aept_clean: AEPT_EXPORT int aept_clean(aept_ctx_t *ctx);
 func:aept_cleanup: AEPT_EXPORT void aept_cleanup(aept_ctx_t *ctx);
+func:aept_configure: AEPT_EXPORT int aept_configure(aept_ctx_t *ctx, const char **names, int count);
 func:aept_files: AEPT_EXPORT int aept_files(aept_ctx_t *ctx, const char *name, char ***paths_out, int *count_out);
 func:aept_get_flag: AEPT_EXPORT int aept_get_flag(aept_ctx_t *ctx, int flag);
 func:aept_init: AEPT_EXPORT aept_ctx_t *aept_init(void);

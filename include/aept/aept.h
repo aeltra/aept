@@ -224,6 +224,16 @@ AEPT_API int aept_clean(aept_ctx_t *ctx);
  * again -- for this call the trigger IS the operation. */
 AEPT_API int aept_triggers(aept_ctx_t *ctx);
 
+/* Run the postinst of installed packages again, as "configure
+ * <installed version>" -- what a reinstall passes, without needing the
+ * package file.  A package left unpacked by a failed postinst is
+ * recorded installed when the script succeeds now; one that is still
+ * beside a package it conflicts with is refused.  Packages are taken
+ * in the order given, and the first failure ends the call unless
+ * AEPT_FLAG_KEEP_GOING is set.  Returns 0 when every postinst ran
+ * clean, -1 otherwise. */
+AEPT_API int aept_configure(aept_ctx_t *ctx, const char **names, int count);
+
 AEPT_API int aept_pin(aept_ctx_t *ctx, const char **specs, int count);
 AEPT_API int aept_unpin(aept_ctx_t *ctx, const char **names, int count);
 /* The three marks an installed package can carry, one at a time.

@@ -75,9 +75,9 @@ static int load_repos(struct aept_ctx *ctx)
     return 0;
 }
 
-/* Look up the installed version of a package by name.
- * Returns a pool string pointer (valid until aept_solver_fini), or NULL. */
-static const char *installed_version(Pool *pool, const char *name)
+/* The installed package of that name -- its own name, not one it
+ * provides -- or NULL. */
+static Solvable *find_installed(Pool *pool, const char *name)
 {
     Repo *installed = pool->installed;
     Id p;
@@ -89,10 +89,19 @@ static const char *installed_version(Pool *pool, const char *name)
     FOR_REPO_SOLVABLES(installed, p, s)
     {
         if (strcmp(pool_id2str(pool, s->name), name) == 0)
-            return pool_id2str(pool, s->evr);
+            return s;
     }
 
     return NULL;
+}
+
+/* Look up the installed version of a package by name.
+ * Returns a pool string pointer (valid until aept_solver_fini), or NULL. */
+static const char *installed_version(Pool *pool, const char *name)
+{
+    Solvable *s = find_installed(pool, name);
+
+    return s ? pool_id2str(pool, s->evr) : NULL;
 }
 
 /* Check whether name was covered by an INSTALL step in the transaction. */
@@ -992,6 +1001,138 @@ static int do_reinstall(struct aept_ctx *ctx, const char **names, int count, Tra
     }
 
     return had_error ? -1 : 0;
+}
+
+/*
+ * An installed package other than s that s conflicts with, or that
+ * conflicts with s -- through Provides and with versions, and Breaks
+ * as well, which deb.c folds into the same field.  NULL if there is
+ * none.  Needs the whatprovides index.
+ */
+static Solvable *installed_conflict(Pool *pool, Solvable *s)
+{
+    Id sid = pool_solvable2id(pool, s);
+    Id p, pp, q, qq, con, *conp;
+    Solvable *t;
+
+    if (s->conflicts) {
+        for (conp = s->repo->idarraydata + s->conflicts; (con = *conp) != 0; conp++) {
+            FOR_PROVIDES(p, pp, con)
+            {
+                t = pool_id2solvable(pool, p);
+                if (p != sid && t->repo == pool->installed)
+                    return t;
+            }
+        }
+    }
+
+    FOR_REPO_SOLVABLES(pool->installed, p, t)
+    {
+        if (p == sid || !t->conflicts)
+            continue;
+        for (conp = t->repo->idarraydata + t->conflicts; (con = *conp) != 0; conp++) {
+            FOR_PROVIDES(q, qq, con)
+            {
+                if (q == sid)
+                    return t;
+            }
+        }
+    }
+
+    return NULL;
+}
+
+/*
+ * The postinst of one installed package run again, given the state its
+ * Status line holds.  Only "unpacked" changes: the package is
+ * configured now, and is recorded as installed -- or as
+ * triggers-pending, if a trigger it owes is still on record, which the
+ * trigger machinery leaves alone on an unpacked package.  A failure
+ * leaves the state as it was.
+ */
+static int reconfigure_package(struct aept_ctx *ctx, const char *name, const char *version,
+                               const char *state)
+{
+    const char *next;
+
+    aept_log_info("configuring %s", name);
+
+    if (aept_run_script(ctx, ctx->config.info_dir, name, "postinst", "configure", version) != 0) {
+        aept_log_error("postinst failed for '%s'", name);
+        return -1;
+    }
+
+    if (strcmp(state, "unpacked") != 0)
+        return 0;
+
+    next = aept_trigger_is_pending(ctx, name) ? "triggers-pending" : "installed";
+    if (aept_status_set_state(ctx, name, next) < 0) {
+        aept_log_error("cannot record '%s' as %s", name, next);
+        return -1;
+    }
+
+    return 0;
+}
+
+int aept_op_configure(struct aept_ctx *ctx, const char **names, int count)
+{
+    char state[64];
+    int had_error = 0;
+    Pool *pool;
+    int i, r;
+
+    r = aept_solver_init(ctx);
+    if (r < 0)
+        return -1;
+
+    r = aept_status_load(ctx);
+    if (r < 0)
+        goto out;
+
+    pool = aept_solver_pool(ctx->solver);
+    pool_createwhatprovides(pool);
+
+    for (i = 0; i < count; i++) {
+        Solvable *s = find_installed(pool, names[i]);
+        Solvable *other;
+
+        if (aept_cancelled()) {
+            aept_log_warning("interrupted, stopping");
+            had_error = 1;
+            break;
+        }
+
+        if (!s) {
+            aept_log_error("'%s' is not installed", names[i]);
+            had_error = 1;
+        } else {
+            /* A .control without a Status line is from before states
+             * were recorded, and is read as installed (status.c). */
+            if (aept_status_get_state(ctx, names[i], state, sizeof(state)) < 0)
+                snprintf(state, sizeof(state), "installed");
+
+            /* Left unpacked beside a package it conflicts with --
+             * the supersede whose removal failed: configuring it
+             * there is what remove_superseded() refuses to do. */
+            other = strcmp(state, "unpacked") == 0 ? installed_conflict(pool, s) : NULL;
+            if (other) {
+                aept_log_error("'%s' conflicts with the installed '%s'; remove that first",
+                               names[i], pool_id2str(pool, other->name));
+                had_error = 1;
+            } else if (reconfigure_package(ctx, names[i], pool_id2str(pool, s->evr), state) < 0) {
+                had_error = 1;
+            }
+        }
+
+        if (had_error && !ctx->config.keep_going)
+            break;
+    }
+
+    r = had_error ? -1 : 0;
+
+out:
+    aept_solver_fini(ctx);
+    return r;
 }
 
 /* A package asked for by name is manual from then on; a protected one

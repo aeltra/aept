@@ -441,6 +441,31 @@ int aept_triggers(aept_ctx_t *ctx)
     return r;
 }
 
+static int api_configure(aept_ctx_t *ctx, const char **names, int count)
+{
+    int r;
+
+    if (aept_config_validate(&ctx->config) < 0)
+        return -1;
+    if (aept_config_lock(ctx) < 0)
+        return -1;
+
+    r = aept_op_configure(ctx, names, count);
+
+    aept_config_unlock(ctx);
+    return r;
+}
+
+int aept_configure(aept_ctx_t *ctx, const char **names, int count)
+{
+    int r;
+    AEPT_OOM_ENTER(ctx, -1);
+
+    r = api_configure(ctx, names, count);
+    AEPT_OOM_LEAVE(ctx);
+    return r;
+}
+
 static int api_clean(aept_ctx_t *ctx)
 {
     int r;

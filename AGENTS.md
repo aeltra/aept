@@ -108,7 +108,7 @@ one you introduced. Note that a `CFLAGS` change does not force a recompile —
 
 **Symbol visibility.** `libaept` is built with `-fvisibility=hidden`, so the ABI
 is what `AEPT_API` marks in the headers — not whatever is spelled `aept_*`. It
-exports **42** symbols: the 39 in `aept.h`, plus `aept_log()`,
+exports **43** symbols: the 40 in `aept.h`, plus `aept_log()`,
 `aept_malloc()` and `aept_asprintf()`, which the CLI needs because it links
 `libaept` like any other consumer. Before this it exported 139, including every
 internal helper, and `src/libfetch/` stayed hidden only because its names
@@ -117,7 +117,7 @@ link the static archive (`_LDFLAGS = -static` in `tests/Makefile.am`), where
 hidden visibility does not apply.
 
 **The ABI baseline.** `tests/libaept.abi` records the ABI as *declarations*,
-not as names — 57 interfaces: the 42 exported functions, plus every type and
+not as names — 58 interfaces: the 43 exported functions, plus every type and
 enum in `aept.h`. `tests/test_abi_symbols.sh` checks it, and
 `tests/abi-declarations.sh` extracts the current one by preprocessing the
 headers with `-DAEPT_API=AEPT_EXPORT` (everything from `aept.h`, since it is
@@ -621,7 +621,7 @@ group of commands has its own file:
 | `cmd_transact.c` | install, remove, upgrade, autoremove |
 | `cmd_query.c` | list, show, files, owns, print-architecture |
 | `cmd_state.c` | mark, pin, unpin |
-| `cmd_maint.c` | update, clean, triggers |
+| `cmd_maint.c` | update, clean, triggers, configure |
 
 `include/aept/cli.h` is the seam: the `OPTS_DISPATCH`/`OPTS_LEAF` macros
 and the four shared functions. Each command's **usage text, option table
@@ -650,6 +650,8 @@ weakest part of the CLI, which a single 80.7% figure hid.
   | install | clash check → `preinst install` → unpack → *(disappear, supersede)* → recorded `unpacked` → `postinst configure` → `installed` |
   | upgrade | clash check → `old-prerm upgrade new` → `new-preinst upgrade old new` → unpack → `old-postrm upgrade new` → delete files the new version dropped → replace scripts and list → *(disappear, supersede)* → `unpacked` → `new-postinst configure old` → `installed` |
   | remove | `prerm remove` → delete files → `postrm remove` → clean info dir |
+
+  **`aept configure`** (`aept_op_configure()`) is the configure step on its own, for a package already installed: `postinst configure <installed version>` — what a reinstall passes — with no package file, no unpack and therefore no trigger. Only an `unpacked` package changes state, to `installed`, or to `triggers-pending` when its `{name}.triggers-pending` record exists, since the trigger machinery leaves an unpacked package's Status line alone. An unpacked package still beside one it conflicts with is refused — the supersede whose removal failed, which `remove_superseded()` already refused to configure — and a failed postinst leaves the state as it was. `tests/test_configure.sh` covers it, the refusal is a section of `test_script_order.sh`.
 
   Three things in that table were each got wrong once. **The clash check runs before any script**: it needs only the archive listing and the owner index, and a refusal is ordinary, so it must not come after a prerm that has already stopped a daemon. **The old postrm runs before the old files are deleted**, not after: it may need them. And **the failed step is unwound** — `preinst` or unpack failing runs `new-postrm abort-install` (or `abort-upgrade old new` followed by `old-postinst abort-upgrade new`, which is what restarts what the old prerm stopped); an old `prerm upgrade` failing gives the new version's `prerm failed-upgrade old new` a chance, and only if that fails too does the upgrade abort with `old-postinst abort-upgrade`; an old `postrm upgrade` failing tries `new-postrm failed-upgrade old new` and carries on either way; a `prerm remove` failing runs `postinst abort-remove`. There are no file backups, so an unwind after a failed unpack cannot put the old files back — the old postinst is still the only script that can restart the service.
 

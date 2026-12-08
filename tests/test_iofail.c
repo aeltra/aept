@@ -494,6 +494,10 @@ static int call_triggers(aept_ctx_t *c)
 {
     return aept_triggers(c);
 }
+static int call_configure(aept_ctx_t *c)
+{
+    return aept_configure(c, alpha, 1);
+}
 static int call_autoremove(aept_ctx_t *c)
 {
     return aept_autoremove(c);
@@ -526,6 +530,7 @@ static const struct {
     {"aept_unpin",           call_unpin          },
     {"aept_clean",           call_clean          },
     {"aept_triggers",        call_triggers       },
+    {"aept_configure",       call_configure      },
     {"aept_autoremove",      call_autoremove     },
     {"aept_upgrade",         call_upgrade        },
     {"aept_remove",          call_remove         },

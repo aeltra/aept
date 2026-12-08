@@ -48,4 +48,8 @@ int aept_trigger_run_all(struct aept_ctx *ctx, aept_trigger_ctx_t *tctx);
  * the number of scripts that failed. */
 int aept_trigger_retry_pending(struct aept_ctx *ctx);
 
+/* Whether a trigger of pkg is owed: its {name}.triggers-pending record
+ * exists, which is what decides it, whatever the Status line says. */
+int aept_trigger_is_pending(struct aept_ctx *ctx, const char *pkg);
+
 #endif
