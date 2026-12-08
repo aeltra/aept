@@ -1,3 +1,35 @@
+aept (0.12.0-1) unstable; urgency=medium
+
+  * New command "configure": runs the postinst of installed packages
+    again, as "configure <installed version>", the way a reinstall calls
+    it, without needing their package files. A package that a failed
+    postinst left unpacked is recorded as installed when the script
+    succeeds, or as triggers-pending if a trigger it owes is still on
+    record. One that is still beside a package it conflicts with is
+    refused. No other script and no trigger runs. --keep-going goes on
+    after a failure. In the library aept_configure(), in the Python
+    binding Aept.configure().
+  * A package of the version that is installed but with other contents,
+    such as a rebuild, is a reinstall, not a fresh install. The files the
+    old one had and the new one lacks are removed, and the scripts run as
+    for a reinstall. Until now those files stayed behind, owned by no
+    package, and the old prerm and postrm did not run.
+  * The C library comes in two variants: the clean package (musl-libc,
+    libc6) and one for build-box targets (musl-libc-bbox, libc6-bbox).
+    From the repositories a build-box target takes the variant and any
+    other root the clean package; the other one does not exist for the
+    solver. "install" of the clean name gives the one that belongs in the
+    root and replaces the other one. "install" of the variant's name
+    outside a target is refused. A package file goes in as it is and stays
+    through an upgrade; "verify" says so. On a target whose repositories
+    have no variant of a version, the clean package of that version is
+    taken.
+  * The manual has a section BUILD-BOX TARGETS, on how such a root is
+    recognised and what differs in it.
+  * libaept's interface version is 1:4:0, for aept_configure().
+
+ -- Tobias Koch <tobias.koch@gmail.com>  Tue, 08 Dec 2026 23:08:40 +0300
+
 aept (0.11.0-1) unstable; urgency=medium
 
   * Maintainer and trigger scripts are run by the interpreter named in
