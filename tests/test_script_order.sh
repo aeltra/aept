@@ -603,4 +603,56 @@ $(cat "$log")"
 $(cat "$log")"
 note "supersede: two packages go between one unpack and its configure"
 
+
+# ── a rebuild of the same version runs the scripts of a reinstall ────
+#
+# Reinstalling a package is an upgrade to the version it already has.
+# A rebuild that kept its version but changed its control data is the
+# same to the scripts, although libsolv calls it a "change" rather than
+# a reinstall: it was unpacked as a fresh install, and the installed
+# package was never told it was being replaced.
+
+mkdir -p "$work/re1/usr/bin" "$work/re2/usr/bin" "$work/redep/usr/share/redep"
+printf 'helper\n' > "$work/re1/usr/bin/re-helper"
+printf 're\n' > "$work/re1/usr/bin/re"
+printf 're\n' > "$work/re2/usr/bin/re"
+printf 'redep\n' > "$work/redep/usr/share/redep/v"
+
+scripts "$work/s-re1" re-a
+scripts "$work/s-re2" re-b
+scripts "$work/s-redep" redep
+make_pkg_scripts "$work/re_1.0.aeltra" re 1.0 "" "$work/re1" "$work/s-re1"
+make_pkg_scripts "$work/re_1.0-rebuilt.aeltra" re 1.0 "Depends: redep" "$work/re2" "$work/s-re2"
+make_pkg_scripts "$work/redep_1.0.aeltra" redep 1.0 "" "$work/redep" "$work/s-redep"
+
+aept_run "$root" install --non-interactive "$work/re_1.0.aeltra" "$work/redep_1.0.aeltra" \
+    >/dev/null 2>&1 || fail "installing re and redep failed"
+
+: > "$log"
+out=$(aept_run "$root" install --non-interactive --reinstall "$work/re_1.0.aeltra" 2>&1)
+rc=$?
+[ "$rc" -eq 0 ] || fail "reinstalling re exited $rc:
+$out"
+expected='re-a prerm upgrade 1.0
+re-a preinst upgrade 1.0 1.0
+re-a postrm upgrade 1.0
+re-a postinst configure 1.0'
+[ "$(cat "$log")" = "$expected" ] || fail "a reinstall ran the wrong sequence:
+$(cat "$log")"
+note "reinstall: prerm, preinst and postrm upgrade, postinst configure"
+
+: > "$log"
+out=$(aept_run "$root" install --non-interactive --reinstall "$work/re_1.0-rebuilt.aeltra" 2>&1)
+rc=$?
+[ "$rc" -eq 0 ] || fail "reinstalling the rebuilt re exited $rc:
+$out"
+expected='re-a prerm upgrade 1.0
+re-b preinst upgrade 1.0 1.0
+re-a postrm upgrade 1.0
+re-b postinst configure 1.0'
+[ "$(cat "$log")" = "$expected" ] || fail "a same-version rebuild ran the wrong sequence:
+$(cat "$log")"
+[ -e "$root/usr/bin/re-helper" ] && fail "the file the rebuild dropped survived"
+note "same-version rebuild: the sequence of a reinstall, old scripts then new"
+
 exit 0

@@ -110,6 +110,45 @@ grep -q 'tool 1.0' "$root/usr/bin/tool" \
 [ "$(version_of tool)" = "1.0" ] || fail "reinstall changed the version"
 note "--reinstall restores the payload; without it, same-version is a no-op"
 
+# ── a rebuild of the same version replaces the installed one ─────────
+#
+# A package rebuilt without a new version, whose control data changed --
+# here it gained a dependency -- is not a reinstall to libsolv but a
+# "change".  It still has to replace the installed package the way a
+# reinstall does: the files the rebuild dropped deleted, the .list and
+# the control data rewritten.  Unpacked as a fresh install instead, the
+# dropped file stayed on disk, owned by no package.
+
+mkdir -p "$work/helper/usr/share/helper" "$work/v1b/usr/bin"
+printf 'helper\n' > "$work/helper/usr/share/helper/v"
+printf 'tool 1.0\n' > "$work/v1b/usr/bin/tool"
+make_pkg_tree "$work/helper_1.0.aeltra" helper 1.0 "" "$work/helper"
+make_pkg_tree "$work/tool_1.0-rebuilt.aeltra" tool 1.0 "Depends: helper" "$work/v1b"
+
+aept_run "$root" install --non-interactive "$work/helper_1.0.aeltra" >/dev/null 2>&1 \
+    || fail "installing helper failed"
+[ -f "$root/usr/share/tool/old-only" ] || fail "tool 1.0 is not in place before the rebuild"
+
+out=$(aept_run "$root" install --non-interactive --reinstall "$work/tool_1.0-rebuilt.aeltra" 2>&1)
+rc=$?
+[ "$rc" -eq 0 ] || fail "reinstalling the rebuilt tool exited $rc:
+$out"
+printf '%s\n' "$out" | grep -q '0 to install, 0 to upgrade, 0 to remove, 1 to reinstall' \
+    || fail "the rebuild was not announced as a reinstall:
+$out"
+printf '%s\n' "$out" | grep -q 'reinstalling tool' \
+    || fail "the rebuild was not reinstalled over the installed tool:
+$out"
+[ "$(version_of tool)" = "1.0" ] || fail "the rebuild changed the version"
+[ ! -f "$root/usr/share/tool/old-only" ] \
+    || fail "the file the rebuild dropped was left behind"
+grep -q 'old-only' "$info/tool.list" \
+    && fail "the .list still names the dropped file"
+grep -q '^Depends: helper$' "$info/tool.control" \
+    || fail "the control data of the rebuild was not recorded:
+$(cat "$info/tool.control")"
+note "a same-version rebuild with a new dependency: dropped file deleted, control rewritten"
+
 # ── upgrade runs the maintainer scripts in upgrade mode ──────────────
 #
 # The old prerm and the new preinst both run with "upgrade" as their

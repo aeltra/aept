@@ -104,6 +104,22 @@ static const char *installed_version(Pool *pool, const char *name)
     return s ? pool_id2str(pool, s->evr) : NULL;
 }
 
+/*
+ * Whether an INSTALL-class step puts a package of the installed version
+ * in place of the installed one.  libsolv has two types for that: a
+ * reinstall, where the two are identical, and a change, where the
+ * metadata differs -- a rebuild that kept its version but gained a
+ * dependency.  To aept both are a reinstall.  Testing for REINSTALL
+ * alone unpacked a change as a fresh install: the old file list was
+ * never read, and whatever the new build dropped stayed on disk, owned
+ * by no package.  The old package's step of either comes back as
+ * IGNORE under SHOW_ACTIVE, so only this side needs telling apart.
+ */
+static int is_reinstall_type(int type)
+{
+    return type == SOLVER_TRANSACTION_REINSTALL || type == SOLVER_TRANSACTION_CHANGE;
+}
+
 /* Check whether name was covered by an INSTALL step in the transaction. */
 static int name_in_transaction(const char *name, Transaction *trans, Pool *pool)
 {
@@ -155,7 +171,7 @@ static int display_transaction(struct aept_ctx *ctx, Transaction *trans, Pool *p
             Solvable *s = pool_id2solvable(pool, p);
             const char *name = pool_id2str(pool, s->name);
 
-            if (type == SOLVER_TRANSACTION_REINSTALL) {
+            if (is_reinstall_type(type)) {
                 reinstall_names[n_reinstall++] = name;
             } else if (type == SOLVER_TRANSACTION_UPGRADE || type == SOLVER_TRANSACTION_DOWNGRADE) {
                 upgrade_names[n_upgrade++] = name;
@@ -1386,14 +1402,14 @@ int aept_op_install(struct aept_ctx *ctx, const char **names, int name_count,
             const char *verb = "installed";
 
             if (type == SOLVER_TRANSACTION_UPGRADE || type == SOLVER_TRANSACTION_DOWNGRADE ||
-                type == SOLVER_TRANSACTION_REINSTALL) {
+                is_reinstall_type(type)) {
                 const char *new_ver = pool_id2str(pool, s->evr);
                 Id op = transaction_obs_pkg(trans, p);
                 if (op) {
                     Solvable *os = pool_id2solvable(pool, op);
                     old_ver = pool_id2str(pool, os->evr);
                 }
-                verb = type == SOLVER_TRANSACTION_REINSTALL ? "reinstalled" : "upgraded";
+                verb = is_reinstall_type(type) ? "reinstalled" : "upgraded";
 
                 if (!fileset_sorted) {
                     aept_fileset_sort(&installed_files);
@@ -1434,7 +1450,7 @@ int aept_op_install(struct aept_ctx *ctx, const char **names, int name_count,
              * Also check provides so that e.g. installing "python"
              * does not auto-mark the providing "python3.9". */
             if ((names || local_ids) && type != SOLVER_TRANSACTION_UPGRADE &&
-                type != SOLVER_TRANSACTION_DOWNGRADE && type != SOLVER_TRANSACTION_REINSTALL) {
+                type != SOLVER_TRANSACTION_DOWNGRADE && !is_reinstall_type(type)) {
                 int is_explicit = aept_solver_is_commandline(ctx->solver, p);
                 int j;
                 for (j = 0; !is_explicit && j < name_count; j++) {
