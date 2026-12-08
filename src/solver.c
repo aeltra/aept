@@ -24,9 +24,217 @@
 #include "aept/msg.h"
 #include "aept/solver.h"
 #include "aept/archive.h"
+#include "aept/config.h"
 #include "aept/deb.h"
 #include "aept/status.h"
 #include "aept/util.h"
+
+/*
+ * The C libraries come in two variants: the clean package, and one for
+ * build-box targets whose exec functions run the native programs of the
+ * tools folder in place of the emulated ones of the target.  The variant
+ * provides the clean name at its own version, conflicts with and replaces
+ * the clean package, and ships the same files.  Which of the two a root
+ * takes from its repositories is decided here, not by the solver: on a
+ * build-box target the variant, anywhere else the clean package.
+ */
+static const struct {
+    const char *clean;
+    const char *variant;
+} libc_pairs[] = {
+    {"musl-libc", "musl-libc-bbox"},
+    {"libc6",     "libc6-bbox"    },
+};
+
+#define N_LIBC_PAIRS (sizeof(libc_pairs) / sizeof(libc_pairs[0]))
+
+/* The pair a package name belongs to, -1 for none.  *is_variant says
+ * which side of it the name is. */
+static int libc_pair(const char *name, int *is_variant)
+{
+    size_t k;
+
+    for (k = 0; k < N_LIBC_PAIRS; k++) {
+        if (strcmp(name, libc_pairs[k].clean) == 0 || strcmp(name, libc_pairs[k].variant) == 0) {
+            *is_variant = strcmp(name, libc_pairs[k].variant) == 0;
+            return (int)k;
+        }
+    }
+
+    return -1;
+}
+
+const char *aept_solver_libc_counterpart(const char *name, int build_box_target)
+{
+    int is_variant;
+    int k = libc_pair(name, &is_variant);
+
+    if (k < 0 || is_variant == build_box_target)
+        return NULL;
+
+    return build_box_target ? libc_pairs[k].variant : libc_pairs[k].clean;
+}
+
+/* A package that comes from a repository: neither installed nor a
+ * package file given on the command line. */
+static int is_candidate(aept_solver_t *s, Solvable *sv)
+{
+    return sv->repo && sv->repo != s->pool->installed && sv->repo != s->commandline_repo;
+}
+
+/*
+ * Fill the map of packages the solver may take, pool->considered.  A
+ * package that is not in it does not exist for the solver, whatever
+ * asks for it: a request by name, a dependency, a provide.  Installed
+ * packages and package files given on the command line are always in
+ * it, the rule is about what is taken from the repositories.
+ *
+ * Outside a build-box target the variants are left out.  On a target
+ * the clean package is left out, but only where a variant of the same
+ * version and architecture is there to take its place: repositories
+ * from before the variants existed keep working, with the clean
+ * package, instead of offering no libc at all.
+ */
+static void consider_matching_libc(struct aept_ctx *ctx)
+{
+    aept_solver_t *s = ctx->solver;
+    Pool *pool = s->pool;
+    int target = aept_config_is_build_box_target(&ctx->config);
+    Queue variants;
+    Id p;
+
+    if (s->has_considered) {
+        pool->considered = NULL;
+        map_free(&s->considered);
+    }
+
+    map_init(&s->considered, pool->nsolvables);
+    map_setall(&s->considered);
+    s->has_considered = 1;
+    pool->considered = &s->considered;
+
+    /* On a target: pair, version and architecture of every variant. */
+    queue_init(&variants);
+    if (target) {
+        FOR_POOL_SOLVABLES(p)
+        {
+            Solvable *sv = pool->solvables + p;
+            int is_variant;
+            int k;
+
+            if (!is_candidate(s, sv))
+                continue;
+            k = libc_pair(pool_id2str(pool, sv->name), &is_variant);
+            if (k >= 0 && is_variant) {
+                queue_push2(&variants, k, sv->evr);
+                queue_push(&variants, sv->arch);
+            }
+        }
+    }
+
+    FOR_POOL_SOLVABLES(p)
+    {
+        Solvable *sv = pool->solvables + p;
+        int is_variant;
+        int k, i;
+
+        if (!is_candidate(s, sv))
+            continue;
+        k = libc_pair(pool_id2str(pool, sv->name), &is_variant);
+        if (k < 0)
+            continue;
+
+        if (!target) {
+            if (is_variant)
+                MAPCLR(&s->considered, p);
+            continue;
+        }
+
+        if (is_variant)
+            continue;
+
+        for (i = 0; i < variants.count; i += 3) {
+            if (variants.elements[i] == k && variants.elements[i + 1] == sv->evr &&
+                variants.elements[i + 2] == sv->arch) {
+                MAPCLR(&s->considered, p);
+                break;
+            }
+        }
+    }
+
+    queue_free(&variants);
+}
+
+void aept_solver_createwhatprovides(struct aept_ctx *ctx)
+{
+    consider_matching_libc(ctx);
+    pool_createwhatprovides(ctx->solver->pool);
+}
+
+/* Whether a package of this name comes from a repository, among those
+ * the solver may take or among all of them. */
+static int has_candidate(aept_solver_t *s, const char *name, int considered_only)
+{
+    Pool *pool = s->pool;
+    Id nameid = pool_str2id(pool, name, 0);
+    Id p;
+
+    if (!nameid)
+        return 0;
+
+    FOR_POOL_SOLVABLES(p)
+    {
+        Solvable *sv = pool->solvables + p;
+
+        if (sv->name != nameid || !is_candidate(s, sv))
+            continue;
+        if (!considered_only || !pool->considered || MAPTST(pool->considered, p))
+            return 1;
+    }
+
+    return 0;
+}
+
+/*
+ * The job for a package asked for by name, which is by provide, as for
+ * every name -- except for the names of a libc pair.  The clean name
+ * stands for the libc that belongs in the root, and is asked for by the
+ * name of that package, so that one installed of the other kind is
+ * replaced rather than taken as providing it.  The variant asked for
+ * outside a build-box target is refused in words: "nothing provides"
+ * would not say why.  Returns the selection, SOLVER_SOLVABLE_NAME or
+ * SOLVER_SOLVABLE_PROVIDES, with *id set to the name to go with it, or
+ * -1 after the refusal.
+ */
+static int libc_request(struct aept_ctx *ctx, const char *name, Id *id)
+{
+    aept_solver_t *s = ctx->solver;
+    int target = aept_config_is_build_box_target(&ctx->config);
+    int is_variant;
+    int k = libc_pair(name, &is_variant);
+    const char *want;
+
+    *id = pool_str2id(s->pool, name, 1);
+
+    if (k < 0)
+        return SOLVER_SOLVABLE_PROVIDES;
+
+    if (is_variant && !target) {
+        if (!has_candidate(s, name, 0))
+            return SOLVER_SOLVABLE_PROVIDES;
+        aept_log_error("'%s' is the variant of '%s' for build-box targets, and this root is not "
+                       "one; to install it anyway, give its package file",
+                       name, libc_pairs[k].clean);
+        return -1;
+    }
+
+    want = target ? libc_pairs[k].variant : libc_pairs[k].clean;
+    if (!has_candidate(s, want, 1))
+        return SOLVER_SOLVABLE_PROVIDES;
+
+    *id = pool_str2id(s->pool, want, 1);
+    return SOLVER_SOLVABLE_NAME;
+}
 
 int aept_solver_init(struct aept_ctx *ctx)
 {
@@ -331,7 +539,7 @@ static int do_solve(struct aept_ctx *ctx, Queue *job, int keep_orderdata)
     Id problem;
 
     keep_protected(ctx, job);
-    pool_createwhatprovides(s->pool);
+    aept_solver_createwhatprovides(ctx);
 
     s->solv = solver_create(s->pool);
     if (!s->solv) {
@@ -547,7 +755,7 @@ int aept_solver_resolve_install(struct aept_ctx *ctx, const char **names, int co
      * do_solve() creates it again after the commandline repo is
      * final, which is cheap and keeps that path self-sufficient.
      */
-    pool_createwhatprovides(pool);
+    aept_solver_createwhatprovides(ctx);
 
     queue_init(&job);
 
@@ -601,8 +809,14 @@ int aept_solver_resolve_install(struct aept_ctx *ctx, const char **names, int co
                     queue_push2(&job, SOLVER_INSTALL | SOLVER_SOLVABLE_PROVIDES, id);
                 }
             } else {
-                Id id = pool_str2id(s->pool, names[i], 1);
-                queue_push2(&job, SOLVER_INSTALL | SOLVER_SOLVABLE_PROVIDES, id);
+                Id id;
+                int how = libc_request(ctx, names[i], &id);
+
+                if (how < 0) {
+                    queue_free(&job);
+                    return -1;
+                }
+                queue_push2(&job, SOLVER_INSTALL | how, id);
             }
         }
 
@@ -776,9 +990,13 @@ void aept_solver_fini(struct aept_ctx *ctx)
     }
 
     if (s->pool) {
+        s->pool->considered = NULL;
         pool_free(s->pool);
         s->pool = NULL;
     }
+
+    if (s->has_considered)
+        map_free(&s->considered);
 
     for (i = 0; i < s->ncmdline; i++)
         free(s->cmdline_entries[i].path);

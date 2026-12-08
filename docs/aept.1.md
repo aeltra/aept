@@ -596,7 +596,7 @@ file when it creates a target; **aept** only tests that it is there and
 does not read it. Whoever creates the file in another root makes that
 root a build-box target as far as **aept** is concerned.
 
-Two things differ in such a root, and nothing else:
+Three things differ in such a root, and nothing else:
 
 1.  **clean** says nothing when **clean_cache** is 0. Elsewhere it
     reports that cache cleaning is disabled and names the directory it
@@ -610,6 +610,21 @@ Two things differ in such a root, and nothing else:
     available at *~/RealHome*, so the credentials stay outside the
     target. In a root without that file the lookup goes on to
     */etc/aept/auth.conf*, as it does everywhere else.
+
+3.  The C library comes in two variants: the clean package, such as
+    *musl-libc*, and one for build-box targets, such as
+    *musl-libc-bbox*, which provides the clean name, conflicts with and
+    replaces the clean package and ships the same files. From the
+    repositories a target takes the variant and any other root the clean
+    package; the other one does not exist for the solver, whatever asks
+    for it. **install** of the clean name gives the one that belongs in
+    the root, and replaces the other one if it is installed. **install**
+    of the variant's name outside a target is refused. A package file
+    given on the command line goes in as it is, of either kind; it stays
+    through **upgrade**, and **verify** says so. On a target whose
+    repositories have no variant of a version, the clean package of that
+    version is taken, so that repositories from before the variants keep
+    working.
 
 # MAINTAINER SCRIPTS
 

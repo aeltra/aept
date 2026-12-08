@@ -264,7 +264,7 @@ int aept_op_remove(struct aept_ctx *ctx, const char **names, int count)
      * way the removal job is, through Provides, so naming a virtual
      * name whose installed provider is protected is refused too. */
     pool = aept_solver_pool(ctx->solver);
-    pool_createwhatprovides(pool);
+    aept_solver_createwhatprovides(ctx);
     for (i = 0; i < count; i++) {
         Id nameid = pool_str2id(pool, names[i], 0);
         Id p, pp;

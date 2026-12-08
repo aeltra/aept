@@ -91,7 +91,7 @@ int aept_op_autoremove(struct aept_ctx *ctx)
         goto out;
     }
 
-    pool_createwhatprovides(pool);
+    aept_solver_createwhatprovides(ctx);
 
     aept_fileset_init(&auto_set);
     r = aept_status_load_marked(ctx, AEPT_MARK_AUTO, &auto_set);

@@ -22,6 +22,7 @@
 #include "aept/integrity.h"
 #include "aept/listfile.h"
 #include "aept/msg.h"
+#include "aept/solver.h"
 #include "aept/util.h"
 
 /* The hex SHA-256 of a file's content, or -1 if it cannot be read. */
@@ -239,6 +240,30 @@ static int name_cmp(const void *a, const void *b)
     return strcmp(*(const char *const *)a, *(const char *const *)b);
 }
 
+/*
+ * A libc of the other kind than the root -- the variant for build-box
+ * targets outside one, the clean package in one -- gets there only as a
+ * package file, and stays: it is not damage and does not fail the check,
+ * but it is said, with the way back.
+ */
+static void note_libc_mismatch(struct aept_ctx *ctx, const char *name)
+{
+    int target = aept_config_is_build_box_target(&ctx->config);
+    const char *other = aept_solver_libc_counterpart(name, target);
+
+    if (!other)
+        return;
+
+    if (target)
+        aept_log_warning("'%s' is installed in a build-box target, where '%s' belongs; "
+                         "'aept install %s' replaces it if a repository has that",
+                         name, other, name);
+    else
+        aept_log_warning("'%s' is the libc for build-box targets, and this root is not one; "
+                         "'aept install %s' replaces it",
+                         name, other);
+}
+
 int aept_op_verify(struct aept_ctx *ctx, const char **names, int count, aept_verify_list_t *out)
 {
     char **all = NULL;
@@ -285,6 +310,7 @@ int aept_op_verify(struct aept_ctx *ctx, const char **names, int count, aept_ver
             r = 1;
             break;
         }
+        note_libc_mismatch(ctx, names[i]);
     }
 
     for (i = 0; i < nall; i++)

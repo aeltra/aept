@@ -41,6 +41,10 @@ typedef struct aept_solver {
     int ncmdline;
     aept_pin_entry_t *pins;
     int npins;
+    /* The packages the solver may take, see consider_matching_libc()
+     * in solver.c.  Set as pool->considered once it is filled. */
+    Map considered;
+    int has_considered;
 } aept_solver_t;
 
 /* --- Functions that need the full context (config + logging) ------------- */
@@ -53,6 +57,11 @@ Id aept_solver_load_local(struct aept_ctx *ctx, const char *path);
 int aept_solver_resolve_install(struct aept_ctx *ctx, const char **names, int count,
                                 const Id *local_ids, int local_count);
 int aept_solver_resolve_remove(struct aept_ctx *ctx, const char **names, int count);
+/* Build libsolv's whatprovides index, after deciding which variant of
+ * the libc the root may take from its repositories.  Every index is
+ * built through here, so the map of what the solver may take always
+ * covers the whole pool it is used with. */
+void aept_solver_createwhatprovides(struct aept_ctx *ctx);
 
 /* --- Pure solver accessors (no config/logging needed) ------------------- */
 
@@ -70,5 +79,9 @@ const char *aept_solver_pin_version(aept_solver_t *s, const char *name);
 void aept_solver_add_pin(aept_solver_t *s, const char *name, const char *version);
 void aept_solver_clear_pins(aept_solver_t *s);
 const char *aept_solver_installed_version(aept_solver_t *s, const char *name);
+/* When name is a libc package that does not belong in this kind of
+ * root -- the variant for build-box targets outside one, the clean
+ * package in one -- the name of the one that does, otherwise NULL. */
+const char *aept_solver_libc_counterpart(const char *name, int build_box_target);
 
 #endif

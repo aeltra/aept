@@ -1106,7 +1106,7 @@ int aept_op_configure(struct aept_ctx *ctx, const char **names, int count)
         goto out;
 
     pool = aept_solver_pool(ctx->solver);
-    pool_createwhatprovides(pool);
+    aept_solver_createwhatprovides(ctx);
 
     for (i = 0; i < count; i++) {
         Solvable *s = find_installed(pool, names[i]);
