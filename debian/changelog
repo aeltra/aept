@@ -1,3 +1,13 @@
+aept (0.12.1-1) unstable; urgency=medium
+
+  * The test of the command line covers "configure" and "verify": their
+    --help, their answer to an unknown option, and the refusal of
+    "configure" without a package name. The usage paths of "configure"
+    were not reached before, and the coverage check failed the package
+    build. No change to aept itself.
+
+ -- Tobias Koch <tobias.koch@gmail.com>  Thu, 10 Dec 2026 17:39:53 +0300
+
 aept (0.12.0-1) unstable; urgency=medium
 
   * New command "configure": runs the postinst of installed packages
