@@ -20,7 +20,17 @@ trap 'rm -rf "$work"' EXIT
 root=$work/root
 new_root "$root"
 
-COMMANDS="update install remove autoremove upgrade clean triggers list show files owns mark pin unpin print-architecture"
+# usage_status <cmd> -- the exit status of a usage error.  verify keeps
+# 1 for "something is damaged", as diff keeps it for "files differ", so
+# its errors are 2.
+usage_status() {
+    case $1 in
+    verify) echo 2 ;;
+    *)      echo 1 ;;
+    esac
+}
+
+COMMANDS="update install remove autoremove upgrade clean triggers configure list show files verify owns mark pin unpin print-architecture"
 
 # ── --help: exit 0, usage on stdout, silence on stderr ───────────────
 
@@ -41,23 +51,24 @@ aept_run "$root" --help >/dev/null 2>"$work/err" \
 [ -s "$work/err" ] && fail "the global --help wrote to stderr"
 note "global --help: exit 0"
 
-# ── a bad option: exit 1, usage on stderr, not stdout ────────────────
+# ── a bad option: a usage error, usage on stderr, not stdout ─────────
 
 for cmd in $COMMANDS; do
     out=$(aept_run "$root" "$cmd" --no-such-option 2>"$work/err")
     rc=$?
-    [ "$rc" -eq 1 ] || fail "$cmd --no-such-option exited $rc, not 1"
+    want=$(usage_status "$cmd")
+    [ "$rc" -eq "$want" ] || fail "$cmd --no-such-option exited $rc, not $want"
     grep -q "Usage: aept" "$work/err" \
         || fail "$cmd with a bad option printed no usage on stderr:
 $(cat "$work/err")"
     [ -n "$out" ] && fail "$cmd with a bad option wrote to stdout:
 $out"
 done
-note "a bad option: exit 1, usage on stderr, stdout clean"
+note "a bad option: exit 1 (verify 2), usage on stderr, stdout clean"
 
 # ── commands that need arguments refuse to run without them ──────────
 
-for cmd in install remove show files owns pin unpin; do
+for cmd in install remove configure show files owns pin unpin; do
     out=$(aept_run "$root" "$cmd" 2>&1)
     rc=$?
     [ "$rc" -eq 1 ] || fail "bare '$cmd' exited $rc, not 1"
@@ -65,7 +76,7 @@ for cmd in install remove show files owns pin unpin; do
         || fail "bare '$cmd' did not say what it requires:
 $out"
 done
-note "argument-less install/remove/show/files/owns/pin/unpin all refuse"
+note "argument-less install/remove/configure/show/files/owns/pin/unpin all refuse"
 
 out=$(aept_run "$root" mark 2>&1)
 rc=$?
