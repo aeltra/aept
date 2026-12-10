@@ -234,6 +234,10 @@ The tree-wide reformat is listed in `.git-blame-ignore-revs`; enable it with
   a fact rather than an expression of one. Both still name the licence, so a
   scanner has an answer for a file that ships in the tarball. Do not "fix" those
   back to a copyright line; the reasoning is in each file's header
+- **No self-attribution.** Agents do not add `Co-Authored-By`, "Generated with"
+  or any other line that names a model, an assistant or its provider, in commit
+  messages, changelogs, comments or anywhere else. The project does not endorse
+  specific models or providers
 
 ## Testing
 
