@@ -1,3 +1,13 @@
+aept (0.12.2-1) unstable; urgency=medium
+
+  * --force-depends installs a package whose dependency cannot be met.
+    It used to leave the package out, report nothing to do and exit 0.
+    The requirement is dropped with a warning, the other dependencies
+    are still resolved, a conflict is still an error.
+  * libaept's version is 1:4:1, the interfaces are unchanged.
+
+ -- Tobias Koch <tobias.koch@gmail.com>  Thu, 17 Dec 2026 20:45:18 +0300
+
 aept (0.12.1-1) unstable; urgency=medium
 
   * The test of the command line covers "configure" and "verify": their
