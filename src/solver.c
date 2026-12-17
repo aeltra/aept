@@ -532,6 +532,104 @@ static void keep_protected(struct aept_ctx *ctx, Queue *job)
     aept_fileset_free(&set);
 }
 
+static Solver *new_solver(struct aept_ctx *ctx)
+{
+    Solver *solv = solver_create(ctx->solver->pool);
+
+    if (!solv) {
+        aept_log_error("failed to create solver");
+        return NULL;
+    }
+
+    solver_set_flag(solv, SOLVER_FLAG_ALLOW_UNINSTALL, 1);
+    solver_set_flag(solv, SOLVER_FLAG_ALLOW_ARCHCHANGE, 1);
+
+    /*
+     * Recommends are off unless asked for.  libsolv satisfies them by
+     * default, which would have aept pull in packages nobody named --
+     * apt's behaviour, and the wrong one for a tool whose targets are
+     * often small.  "option install_recommends 1" restores it.
+     */
+    solver_set_flag(solv, SOLVER_FLAG_IGNORE_RECOMMENDED, !ctx->config.install_recommends);
+
+    if (ctx->config.allow_downgrade)
+        solver_set_flag(solv, SOLVER_FLAG_ALLOW_DOWNGRADE, 1);
+
+    return solv;
+}
+
+/* Take one dependency out of the requirements of package p, in place.
+ * Returns 1 if p had it, 0 if not. */
+static int drop_requirement(Pool *pool, Id p, Id dep)
+{
+    Solvable *sv = pool_id2solvable(pool, p);
+    Id *d;
+
+    if (!sv->repo || !sv->requires)
+        return 0;
+
+    for (d = sv->repo->idarraydata + sv->requires; *d; d++) {
+        if (*d == dep)
+            break;
+    }
+
+    if (!*d)
+        return 0;
+
+    do {
+        d[0] = d[1];
+    } while (*d++);
+
+    return 1;
+}
+
+/*
+ * --force-depends: a dependency that cannot be met does not keep its
+ * package out.  libsolv has no switch for that, and for a missing
+ * dependency the solutions it offers all leave the package out, the
+ * opposite of what the option asks for.  So the requirement itself is
+ * taken out of the package, here for every problem that comes from one
+ * of the given type, and the caller solves again.  A conflict stays a
+ * problem.  Returns how many requirements were dropped.
+ */
+static int drop_unmet_requirements(Solver *solv, SolverRuleinfo wanted)
+{
+    Pool *pool = solv->pool;
+    Queue rules, info;
+    Id problem = 0;
+    int i, j, dropped = 0;
+
+    queue_init(&rules);
+    queue_init(&info);
+
+    while ((problem = solver_next_problem(solv, problem)) != 0) {
+        solver_findallproblemrules(solv, problem, &rules);
+
+        for (i = 0; i < rules.count; i++) {
+            solver_allruleinfos(solv, rules.elements[i], &info);
+
+            for (j = 0; j + 3 < info.count; j += 4) {
+                SolverRuleinfo type = info.elements[j];
+                Id source = info.elements[j + 1];
+                Id dep = info.elements[j + 3];
+
+                if (type != wanted)
+                    continue;
+                if (source <= 0 || !dep || !drop_requirement(pool, source, dep))
+                    continue;
+
+                aept_log_warning("ignoring the dependency of %s on %s (--force-depends)",
+                                 pool_solvid2str(pool, source), pool_dep2str(pool, dep));
+                dropped++;
+            }
+        }
+    }
+
+    queue_free(&info);
+    queue_free(&rules);
+    return dropped;
+}
+
 static int do_solve(struct aept_ctx *ctx, Queue *job, int keep_orderdata)
 {
     aept_solver_t *s = ctx->solver;
@@ -541,40 +639,27 @@ static int do_solve(struct aept_ctx *ctx, Queue *job, int keep_orderdata)
     keep_protected(ctx, job);
     aept_solver_createwhatprovides(ctx);
 
-    s->solv = solver_create(s->pool);
-    if (!s->solv) {
-        aept_log_error("failed to create solver");
+    s->solv = new_solver(ctx);
+    if (!s->solv)
         return -1;
-    }
-
-    solver_set_flag(s->solv, SOLVER_FLAG_ALLOW_UNINSTALL, 1);
-    solver_set_flag(s->solv, SOLVER_FLAG_ALLOW_ARCHCHANGE, 1);
-
-    /*
-     * Recommends are off unless asked for.  libsolv satisfies them by
-     * default, which would have aept pull in packages nobody named --
-     * apt's behaviour, and the wrong one for a tool whose targets are
-     * often small.  "option install_recommends 1" restores it.
-     */
-    solver_set_flag(s->solv, SOLVER_FLAG_IGNORE_RECOMMENDED, !ctx->config.install_recommends);
-
-    if (ctx->config.allow_downgrade)
-        solver_set_flag(s->solv, SOLVER_FLAG_ALLOW_DOWNGRADE, 1);
 
     problems = solver_solve(s->solv, job);
-    if (problems > 0 && ctx->config.force_depends) {
-        aept_log_warning("dependency problems (--force-depends, accepting solutions):");
 
-        problem = 0;
-        while ((problem = solver_next_problem(s->solv, problem)) != 0) {
-            Id solution;
-
-            aept_log_warning("  - %s", solver_problem2str(s->solv, problem));
-
-            solution = solver_next_solution(s->solv, problem, 0);
-            if (solution)
-                solver_take_solution(s->solv, problem, solution, job);
-        }
+    /*
+     * A dependency nothing provides first.  "None of the providers can
+     * be installed" is often only the consequence of one: a package that
+     * requires the C library, while the C library itself waits for a
+     * missing dependency.  Once that is dropped, the provider can be
+     * installed and the requirement is met.  Every round drops at least
+     * one requirement, so this ends.
+     */
+    while (problems > 0 && ctx->config.force_depends &&
+           (drop_unmet_requirements(s->solv, SOLVER_RULE_PKG_NOTHING_PROVIDES_DEP) > 0 ||
+            drop_unmet_requirements(s->solv, SOLVER_RULE_PKG_REQUIRES) > 0)) {
+        solver_free(s->solv);
+        s->solv = new_solver(ctx);
+        if (!s->solv)
+            return -1;
 
         problems = solver_solve(s->solv, job);
     }

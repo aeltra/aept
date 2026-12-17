@@ -87,7 +87,9 @@ conflicts with or replaces an installed package.
 
 **-f**, **--force-depends**
 
-> Ignore dependency errors from the solver and proceed anyway.
+> Install a package even if one of its dependencies cannot be met. The
+> dependency is ignored with a warning, and the others are still
+> resolved. A conflict remains an error.
 
 **-d**, **--download-only**
 
@@ -207,7 +209,9 @@ that have been pinned (see **pin**) are held back and not upgraded.
 
 **-f**, **--force-depends**
 
-> Ignore dependency errors from the solver and proceed anyway.
+> Install a package even if one of its dependencies cannot be met. The
+> dependency is ignored with a warning, and the others are still
+> resolved. A conflict remains an error.
 
 **-d**, **--download-only**
 

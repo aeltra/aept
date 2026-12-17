@@ -258,6 +258,7 @@ dist_check_SCRIPTS = \
     test_upgrade.sh \
     test_conflicts.sh \
     test_depends.sh \
+    test_force_depends.sh \
     test_provides.sh \
     test_weak_deps.sh \
     test_install_rollback.sh \

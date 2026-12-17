@@ -77,7 +77,9 @@ solver may also schedule removals if a package conflicts with or replaces an
 installed package.
 
 *-f*, *--force-depends*
-	Ignore dependency errors from the solver and proceed anyway.
+	Install a package even if one of its dependencies cannot be met. The
+	dependency is ignored with a warning, and the others are still
+	resolved. A conflict remains an error.
 
 *-d*, *--download-only*
 	Download packages to the cache directory but do not install them.
@@ -175,7 +177,9 @@ Upgrade all installed packages to the latest available version. Packages
 that have been pinned (see *pin*) are held back and not upgraded.
 
 *-f*, *--force-depends*
-	Ignore dependency errors from the solver and proceed anyway.
+	Install a package even if one of its dependencies cannot be met. The
+	dependency is ignored with a warning, and the others are still
+	resolved. A conflict remains an error.
 
 *-d*, *--download-only*
 	Download packages to the cache directory but do not install them.
